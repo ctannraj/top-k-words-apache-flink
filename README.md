@@ -1,159 +1,171 @@
-Top-K Words with Apache Flink (Java + Maven)
+# Top-K Words with Apache Flink (Java + Maven)
 
 A simple Apache Flink streaming application that:
 
-Reads a live stream of text from a socket
+* Reads a live stream of text from a socket
+* Computes word counts
+* Outputs **Top-K words every 1-minute tumbling window**
+* Allows K to be passed via command line (defaults to 5)
 
-Computes word counts
+---
 
-Outputs Top-K words every 1-minute tumbling window
+## 🏗 Architecture Overview
 
-Allows K to be passed via command line (defaults to 5)
+```
+Socket Source  -->  Tokenize  -->  KeyBy(word)
+                                 -->  1-min Tumbling Window
+                                 -->  Reduce (count)
+                                 -->  Global Window
+                                 -->  Top-K Selection
+                                 -->  Print Sink
+```
 
-Window type: Processing Time
+* Window type: **Processing Time**
+* Window duration: **1 minute**
+* Top-K selection: Per window
 
-Window duration: 1 minute
+---
 
-Top-K selection: Per window
+## 📦 Requirements
 
-📦 Requirements
+* Java 11+
+* Maven 3.8+
+* macOS / Linux
+* Netcat (`nc`) installed
 
-Java 11+
+---
 
-Maven 3.8+
-
-macOS / Linux
-
-Netcat (nc) installed
-
-🔧 Build
+## 🔧 Build
 
 From project root:
 
+```bash
 mvn clean -DskipTests package
+```
 
 This creates:
 
+```
 target/flink-topwords-1.0-SNAPSHOT.jar
-▶️ Run
-1️⃣ Start a socket server
+```
+
+---
+
+## ▶️ Run
+
+### 1️⃣ Start a socket server
 
 Open Terminal A:
 
+```bash
 nc -lk 9999
+```
 
-(If -k does not work on your macOS version, try:)
+(If `-k` does not work on your macOS version, try:)
 
+```bash
 nc -l 9999
-2️⃣ Run Flink Job
+```
+
+---
+
+### 2️⃣ Run Flink Job
 
 Open Terminal B:
 
-Default (Top-5)
+#### Default (Top-5)
+
+```bash
 java -jar target/flink-topwords-1.0-SNAPSHOT.jar
-Custom Top-K
+```
+
+#### Custom Top-K
+
+```bash
 java -jar target/flink-topwords-1.0-SNAPSHOT.jar localhost 9999 10
+```
 
 Arguments:
 
+```
 arg[0] = host (default: localhost)
 arg[1] = port (default: 9999)
 arg[2] = K    (default: 5)
-📝 Provide Input
+```
+
+---
+
+## 📝 Provide Input
 
 In Terminal A, type text and press Enter:
 
+```
 apple banana apple
 banana apple orange
 apple apple
+```
 
 After each 1-minute window closes, you will see output like:
 
+```
 === Window 1708600000000 - 1708600060000 ===
 #1: apple -> 5
 #2: banana -> 2
 #3: orange -> 1
-⏱ Window Behavior
+```
 
-Windows are processing-time tumbling windows
+---
 
-A new window starts every minute
+## ⏱ Window Behavior
 
-Output appears only when a window closes
+* Windows are **processing-time tumbling windows**
+* A new window starts every minute
+* Output appears only when a window closes
+* If no data arrives, nothing prints
 
-If no data arrives, nothing prints
+---
 
-🧠 Implementation Details
+## 🧠 Implementation Details
 
-FlatMapFunction → Tokenizes input
+* `FlatMapFunction` → Tokenizes input
+* `ReduceFunction` → Aggregates counts per word
+* `ProcessWindowFunction` → Attaches window metadata
+* `ProcessAllWindowFunction` → Computes Top-K per window
+* Uses `Duration.ofMinutes(1)` (Flink 2.x API)
 
-ReduceFunction → Aggregates counts per word
+---
 
-ProcessWindowFunction → Attaches window metadata
-
-ProcessAllWindowFunction → Computes Top-K per window
-
-Uses Duration.ofMinutes(1) (Flink 2.x API)
-
-🚀 Performance Notes
+## 🚀 Performance Notes
 
 Current Top-K implementation:
 
-Collects all word counts
-
-Sorts entire list → O(N log N)
+* Collects all word counts
+* Sorts entire list → O(N log N)
 
 For production-scale workloads, consider:
 
-Using a Min-Heap of size K → O(N log K)
+* Using a **Min-Heap of size K** → O(N log K)
+* Avoiding `windowAll` (single-node bottleneck)
+* Using **keyed Top-K** with state
 
-Avoiding windowAll (single-node bottleneck)
+---
 
-Using keyed Top-K with state
+## 🛠 Troubleshooting
 
-🛠 Troubleshooting
-❌ No output appears
+### ❌ No output appears
 
-Make sure you're typing input in the nc terminal
+* Make sure you're typing input in the `nc` terminal
+* Wait a full minute for the window to close
+* Confirm ports match
 
-Wait a full minute for the window to close
+---
 
-Confirm ports match
+## 📚 What This Demonstrates
 
-❌ No ExecutorFactory found
+* Flink streaming fundamentals
+* Windowing
+* Keyed vs global windows
+* Aggregations
+* Custom window processing
+* Packaging a Flink job as a fat-jar
 
-Ensure your pom.xml includes:
-
-flink-runtime
-
-flink-streaming-java
-
-flink-clients
-
-ServicesResourceTransformer in the shade plugin
-
-📈 Possible Extensions
-
-Switch to Event Time + Watermarks
-
-Use Kafka Source
-
-Add Stateful incremental Top-K
-
-Deploy on a real Flink cluster
-
-Convert to Flink Table API / SQL
-
-📚 What This Demonstrates
-
-Flink streaming fundamentals
-
-Windowing
-
-Keyed vs global windows
-
-Aggregations
-
-Custom window processing
-
-Packaging a Flink job as a fat-jar
